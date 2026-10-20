@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aquário 3D — V2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,wght@0,400;0,500;1,400;1,500&display=swap">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:#0c0e13;height:100%}
+  body{font-family:'IBM Plex Sans',ui-sans-serif,system-ui,sans-serif}
+  ::selection{background:rgba(124,140,255,.30)}
+  ::-webkit-scrollbar{width:11px;height:11px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:#2a3142;border-radius:8px;border:3px solid transparent;background-clip:content-box}
+  ::-webkit-scrollbar-thumb:hover{background:#3a4356;background-clip:content-box}
+  @keyframes rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+  .addbtn{opacity:.4;transition:opacity .12s,border-color .12s}
+  .addbtn:hover{opacity:1 !important;border-color:#7c8cff !important}
+  .navrow:hover{background:#161b27 !important}
+  .exportbtn:hover{background:rgba(124,140,255,.2) !important}
+</style>
+</head>
+<body>
+<div id="app" style="height:100vh;display:flex;flex-direction:column;background:#0c0e13;color:#c9cfdc;font-size:13px;overflow:hidden"></div>
+
+
+
+<script>
+/* ============================================================================
+   DOC — your content skill (gen-html) regenerates ONLY this object.
+   Works for ANY long-form output: research, a plan, a spec, an analysis…
+   Everything below it (layout, renderer, comments, export) is fixed.
+
+   DOC = {
+     title       : document title
+     subtitle    : one-line summary (optional)
+     statusLabel : small pill, e.g. 'Research \u00b7 Draft' (optional)
+     blocks[]    : ordered sections, each { id, heading, kind, ...payload }
+   }
+
+   block kinds (heading shows in the sidebar TOC for every kind):
+     text     { paras:[ '...', ... ] }
+     list     { items:[ '...', ... ] }            bulleted
+     ordered  { items:[ '...', ... ] }            numbered
+     metrics  { metrics:[ { value, label }, ... ] }
+     table    { cols:[...], rows:[ [...], ... ], grid?:'css cols', strongCol?:n }
+     callout  { callouts:[ { tone, title, body } ] }   tone = info|good|bad|warn|neutral
+     quote    { text, cite? }
+     code     { code, caption? }                  monospace block
+     steps    { items:[ { title, detail, status? } ] }  status = done|active|todo
+   ========================================================================== */
+const DOC = {
+  title: 'Aquário 3D — V2',
+  subtitle: 'Simulação interativa em VPython: alimentação dos peixes, visão em primeira pessoa, luminária com luz real e movimentação por steering behaviors.',
+  statusLabel: 'Computação Gráfica · V2',
+  blocks: [
+
+    { id:'tldr', kind:'metrics', heading:'Em números',
+      metrics:[
+        { value:'4', label:'módulos Python' },
+        { value:'18', label:'peixes · 4 espécies' },
+        { value:'7', label:'forças de steering somadas' },
+        { value:'60 fps', label:'alvo de simulação (dt = 1/60)' },
+      ] },
+
+    { id:'visao', kind:'text', heading:'Visão geral',
+      paras:[
+        'A V2 evolui o aquário da V1 (um único main.py com peixes de elipsoide + cone) para um sistema modular com quatro arquivos, seguindo a mesma organização usada no projeto do Parque de Diversões 3D: um main.py fino que configura cena, câmera e interface, e módulos separados para cenário, peixes e comida.',
+        'Os quatro pedidos de melhoria foram atendidos: (1) alimentar os peixes e eles irem até a comida; (2) olhar pela perspectiva de cada peixe; (3) aparência muito mais rica dos peixes; (4) movimentação natural por soma de forças. Além disso, a cena agora tem iluminação própria: as luzes padrão do VPython são removidas e uma luminária com luz pontual (local_light) é colocada dentro do aquário, com botão liga/desliga e slider de intensidade.',
+      ] },
+
+    { id:'arq', kind:'table', heading:'Arquitetura dos módulos',
+      cols:[ 'Módulo', 'Responsabilidade', 'Principais elementos' ],
+      grid:'0.7fr 1.3fr 1.3fr',
+      strongCol:0,
+      rows:[
+        [ 'main.py', 'Orquestração: cena, câmera, HUD, widgets (botões, menu, slider), teclado, clique e loop principal', 'scene, label HUD, menu de POV, bind de teclado/clique, while True + rate(60)' ],
+        [ 'cenario.py', 'Mundo estático e semi-animado: vidro, molduras, areia, água, plantas, pedras, tronco, castelo, luminária e bolhas', 'constantes globais (LARGURA, Y_AGUA…), lista de obstáculos, criar_luminaria(), classe Bolhas' ],
+        [ 'peixes.py', 'Espécies, modelo 3D composto de cada peixe e física de movimentação (steering)', 'dicionário ESPECIES, classe Peixe (compound + cauda animada), criar_peixes()' ],
+        [ 'comida.py', 'Ciclo de vida da ração: queda com arrasto, repouso na areia, dissolução e consumo', 'classe GerenciadorComida (alimentar, update, mais_proxima, tentar_comer)' ],
+      ] },
+
+    { id:'fluxo', kind:'code', heading:'Fluxo por frame',
+      caption:'loop principal (main.py) — ordem de atualização a cada 1/60 s',
+      code:'rate(60)\nbolhas.update(dt, t)          # aerador\nanimar_plantas(plantas, t)    # balanço das folhas\ncomida.update(dt, t)          # pellets afundam / se dissolvem\nfor peixe in peixes:\n    alvo = comida.mais_proxima(peixe.pos)   # "cheiro" da ração\n    peixe.update(dt, t, peixes, alvo)        # soma de forças + clamp\n    comida.tentar_comer(peixe)               # boca encostou? come\nif indice_pov >= 0:\n    aplicar_camera_pov()       # câmera na boca do peixe seguido' },
+
+    { id:'tech', kind:'table', heading:'Tecnologias',
+      cols:[ 'Tecnologia', 'Papel no projeto' ],
+      grid:'0.8fr 2fr',
+      strongCol:0,
+      rows:[
+        [ 'Python 3.13', 'Linguagem de toda a lógica da simulação.' ],
+        [ 'VPython 7.6 (GlowScript)', 'Biblioteca de 3D: primitivas (box, ellipsoid, cone, cylinder, compound), luzes (local_light, distant_light), câmera e widgets de interface. O Python roda um servidor local e a renderização acontece no navegador via WebGL.' ],
+        [ 'WebGL (no navegador)', 'Rasterização em tempo real da cena — o VPython serializa os objetos e o glow.js desenha com aceleração de GPU.' ],
+        [ 'compound()', 'Funde as ~12 primitivas de cada peixe (corpo, olhos, listras, nadadeiras) em uma única malha: uma só chamada de desenho por peixe e orientação por um único vetor axis.' ],
+        [ 'venv + pip', 'Ambiente isolado do projeto (observação: vpython 7.6.5 exige setuptools < 81 por causa do pkg_resources).' ],
+      ] },
+
+    { id:'sist-comida', kind:'steps', heading:'Sistema 1 · Alimentação',
+      items:[
+        { title:'Jogar ração', detail:'Tecla F, botão "Alimentar" ou clique na água (a ração cai concentrada no ponto clicado). Cada pellet é uma esfera marrom criada logo abaixo da linha d’água.', status:'done' },
+        { title:'Afundamento com arrasto', detail:'Velocidade de queda constante (0,35 u/s) + deriva senoidal no plano XZ, imitando correnteza. Ao tocar a areia o pellet repousa.', status:'done' },
+        { title:'Peixes percebem e perseguem', detail:'A cada frame, cada peixe pergunta ao GerenciadorComida qual é o pellet mais próximo; havendo alvo, uma força de atração (peso 3,0, dominante sobre as demais) o puxa e a rapidez-alvo sobe 80%.', status:'done' },
+        { title:'Comer', detail:'Quando o ponto da boca (pos + direção × comp/2) chega a ~0,22 u do pellet, ele é removido, o contador do peixe incrementa e o peixe ganha um "boost" de 0,7 s (arrancada de satisfação).', status:'done' },
+        { title:'Dissolução', detail:'Pellet não comido em 25 s encolhe gradualmente e some — evita acúmulo infinito de objetos.', status:'done' },
+      ] },
+
+    { id:'sist-pov', kind:'text', heading:'Sistema 2 · Visão por peixe (POV)',
+      paras:[
+        'A tecla V cicla entre os peixes e o menu "Ponto de vista" permite escolher qualquer um diretamente. No modo POV, a cada frame a câmera é reposicionada na boca do peixe seguido (pos + direção × 0,62·comprimento, ligeiramente à frente para não enxergar o próprio corpo) e o eixo de visão recebe o vetor velocidade normalizado — ou seja, vê-se exatamente para onde o peixe está nadando, com o balanço natural do nado.',
+        'Durante o POV, a rotação e o zoom do mouse são desativados (scene.userspin/userzoom = False) para a câmera não brigar com o usuário. A tecla C (ou o item "Câmera livre" do menu) restaura a câmera panorâmica original, cuja posição e eixo foram salvos na inicialização.',
+      ] },
+
+    { id:'sist-steer', kind:'list', heading:'Sistema 3 · Movimentação (steering)',
+      items:[
+        'Perseguição de comida — força 3,0 em direção ao pellet mais próximo; prioridade máxima quando existe ração na água.',
+        'Passeio por waypoints — cada peixe nada até um ponto aleatório do aquário e sorteia outro ao chegar (raio 0,8), gerando trajetos com propósito em vez de ruído puro.',
+        'Preferência de altura — cada peixe tem uma faixa de nado própria (uns nadam no fundo, outros perto da superfície), com força proporcional ao desvio.',
+        'Ondulação senoidal — três senos de fase e frequência próprias dão o "serpenteio" característico do nado.',
+        'Repulsão de obstáculos — plantas, tronco e castelo publicam cilindros de exclusão em cenario.obstaculos; a força cresce linearmente conforme o peixe entra no raio.',
+        'Separação entre peixes — pares mais próximos que 1,6× a soma dos raios se empurram, evitando corpos sobrepostos (O(n²), barato para 18 peixes).',
+        'Virada suave nas paredes — zona de 0,9 u antes do vidro aplica empurrão quadrático de volta ao centro (o peixe curva, não bate); um clamp rígido com raio de segurança igual à diagonal do corpo é a rede final contra atravessar o vidro em qualquer orientação.',
+      ] },
+
+    { id:'sist-visual', kind:'list', heading:'Sistema 4 · Aparência dos peixes',
+      items:[
+        '4 espécies parametrizadas (Neon, Dourado, Palhaço, Betta) em um dicionário: tamanho, cores, velocidade de cruzeiro e fatores de escala das nadadeiras — adicionar espécie nova é acrescentar uma entrada.',
+        'Corpo composto (compound) com: elipsoide principal, olhos com esclera + pupila, listras verticais (Palhaço), faixa lateral vermelha (Neon), nadadeira dorsal inclinada e peitorais translúcidas.',
+        'Cauda em leque separada do compound: um cone achatado reanexado a cada frame com ângulo 0,55·sin(fase), onde a fase avança proporcionalmente à rapidez — o peixe "bate" a cauda mais rápido quando acelera atrás de comida.',
+        'Betta tem caudal e dorsal 1,5–1,7× maiores; Dourado é o maior corpo; Neon é o menor e mais rápido — variação visual e comportamental por espécie.',
+      ] },
+
+    { id:'sist-luz', kind:'text', heading:'Sistema 5 · Iluminação e luminária',
+      paras:[
+        'As luzes padrão do VPython são removidas (scene.lights = []) e substituídas por: uma distant_light fraca e acinzentada simulando a luz da sala, e a luminária — calha com hastes sobre a tampa, tubo de LED com emissive=True (parece aceso de verdade) e uma local_light posicionada dentro do aquário, logo abaixo da tampa.',
+        'A tecla L (ou o botão) liga/desliga e o slider controla a intensidade: a cor da luz é multiplicada pelo fator, o tubo perde o brilho emissivo quando apagado, e o scene.ambient acompanha (0,28 acesa → 0,07 apagada), escurecendo o aquário inteiro de forma dramática.',
+      ] },
+
+    { id:'controles', kind:'table', heading:'Controles',
+      cols:[ 'Entrada', 'Ação' ],
+      grid:'0.7fr 2fr',
+      strongCol:0,
+      rows:[
+        [ 'F / botão', 'Joga 10 pellets de ração em posições aleatórias da superfície.' ],
+        [ 'Clique na água', 'Joga 6 pellets concentrados no ponto clicado.' ],
+        [ 'V', 'Entra no POV do próximo peixe (cicla pelos 18).' ],
+        [ 'Menu "Ponto de vista"', 'Escolhe diretamente qualquer peixe ou a câmera livre.' ],
+        [ 'C / Esc', 'Volta para a câmera livre panorâmica.' ],
+        [ 'L / botão / slider', 'Liga, desliga e dimeriza a luminária.' ],
+        [ 'Mouse (câmera livre)', 'Botão direito arrasta = orbitar; scroll = zoom (padrão VPython).' ],
+      ] },
+
+    { id:'rodar', kind:'code', heading:'Como executar',
+      caption:'terminal — na pasta aquario_3D_v2',
+      code:'python3 -m venv .venv\n./.venv/bin/pip install vpython "setuptools<81"\n./.venv/bin/python main.py\n# abre automaticamente no navegador (WebGL)' },
+
+    { id:'perguntas', kind:'table', heading:'Possíveis perguntas',
+      cols:[ 'Pergunta provável', 'Como responder' ],
+      grid:'1fr 1.6fr',
+      strongCol:0,
+      rows:[
+        [ 'Como o peixe "sabe" onde está a comida?', 'Ele não tem sensor: a cada frame o GerenciadorComida devolve o pellet mais próximo da posição do peixe (busca linear). Isso modela o olfato — o peixe sempre percebe a ração, e a força de atração domina as demais.' ],
+        [ 'Por que a cauda não faz parte do compound?', 'Um compound é uma malha rígida — gira inteira pelo axis. A cauda precisa de movimento próprio (batida senoidal), então é um cone separado reanexado atrás do corpo a cada frame, com ângulo calculado por rotate() em torno do eixo vertical.' ],
+        [ 'Como os peixes não atravessam o vidro?', 'Duas camadas: uma zona de virada suave (força quadrática de retorno começando 0,9 u antes do limite) e um clamp rígido. O raio de segurança usa a diagonal do corpo, então vale para qualquer orientação do peixe.' ],
+        [ 'Como funciona a visão do peixe?', 'scene.camera.pos recebe a posição da boca e scene.camera.axis recebe o vetor velocidade normalizado. Como a velocidade muda suavemente (integração de forças), a câmera balança como o nado real, sem cortes bruscos.' ],
+        [ 'Onde está a iluminação exigida?', 'scene.lights é esvaziado e a cena usa uma local_light dentro do aquário (luminária) + uma distant_light fraca. Liga/desliga e dimmer alteram a cor da luz, o material emissivo do tubo e o scene.ambient.' ],
+        [ 'O que é a soma de forças (steering)?', 'Técnica clássica de boids/steering behaviors: cada comportamento (buscar, separar, desviar, passear) gera um vetor; a soma é integrada na velocidade com aceleração limitada, produzindo curvas suaves em vez de mudanças instantâneas de direção.' ],
+        [ 'Qual o custo computacional?', 'Separação entre peixes é O(n²) = 324 pares por frame, e busca de comida O(n·m) — trivial nessa escala. O gargalo real é o número de malhas no WebGL, por isso cada peixe é 1 compound + 1 cone (2 draw objects), não 12 primitivas soltas.' ],
+        [ 'Por que VPython e não OpenGL puro / three.js?', 'VPython abstrai toda a pipeline (shaders, buffers, câmera) e deixa o foco na modelagem e na física, mantendo o projeto em Python — mesma stack das aulas e do projeto do parque de diversões.' ],
+      ] },
+
+    { id:'melhorias', kind:'table', heading:'Melhorias futuras',
+      cols:[ 'Melhoria', 'Esforço', 'O que agrega' ],
+      grid:'1.4fr 0.5fr 1.4fr',
+      strongCol:0,
+      rows:[
+        [ 'Cardume (boids completo: coesão + alinhamento)', 'médio', 'Peixes da mesma espécie nadando em grupo — já existe a força de separação; faltam as outras duas.' ],
+        [ 'Fome por peixe', 'baixo', 'Peixe só persegue ração quando "faminto" (timer); saciado, ignora — comportamento mais realista e disputas pela comida.' ],
+        [ 'Cáusticas e godrays', 'alto', 'Textura animada de luz ondulada na areia quando a luminária está acesa (textura em box fino ou shader).' ],
+        [ 'Predador / fuga', 'médio', 'Um peixe maior que dispara força de fuga nos menores num raio de pânico — demonstra mais um steering behavior.' ],
+        [ 'Ciclo dia/noite automático', 'baixo', 'Interpolar a intensidade da luminária e a cor de fundo ao longo do tempo; peixes mais lentos à noite.' ],
+        [ 'Som (bolhas, ração caindo)', 'baixo', 'Feedback de áudio via JS no navegador.' ],
+        [ 'Peixe segue o cursor', 'baixo', 'Modo "dedo no vidro": peixes curiosos se aproximam do ponto do mouse.' ],
+        [ 'Parâmetros em tela', 'baixo', 'Sliders para quantidade de peixes, velocidade global e quantidade de ração por clique.' ],
+      ] },
+
+    { id:'valid', kind:'callout', heading:'Validação realizada',
+      callouts:[
+        { tone:'good', title:'Smoke test aprovado', body:'Simulação de 10 s com 8 peixes e 10 pellets: todos os pellets foram comidos, nenhum peixe saiu dos limites do vidro, luminária ligou/desligou/dimerizou sem erro. Sintaxe dos 4 módulos verificada com py_compile.' },
+        { tone:'info', title:'Ambiente', body:'Testado em macOS com Python 3.13 + vpython 7.6.5 (venv local na pasta do projeto). No Windows da faculdade basta recriar o venv com o requirements.txt.' },
+      ] },
+
+  ]
+};
+/* ====================== END DOC DATA — fixed engine below =================== */
+
+(function(){
+  'use strict';
+  var app=document.getElementById('app');
+  var LS_KEY='gendoc:'+DOC.title;
+  var state={ threads:{}, composeKey:null, draft:'', toast:null, _tt:null };
+
+  try{ state.threads=JSON.parse(localStorage.getItem(LS_KEY)||'{}').threads||{}; }catch(e){ state.threads={}; }
+  function persist(){ try{ localStorage.setItem(LS_KEY, JSON.stringify({threads:state.threads})); }catch(e){} }
+
+  function esc(s){ return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]; }); }
+  function attr(s){ return String(s).replace(/"/g,'&quot;'); }
+  function sectionComments(id){ var t=state.threads['sec:'+id]; return t?t.items.length:0; }
+  function totalComments(){ var n=0; Object.keys(state.threads).forEach(function(k){ n+=state.threads[k].items.length; }); return n; }
+
+  /* ---- comment thread (shared with the diff viewer's behaviour) ---- */
+  function buildThread(tk){
+    var th=state.threads[tk]; var composing=state.composeKey===tk;
+    if((!th||!th.items.length)&&!composing) return '';
+    var kids='';
+    if(th&&th.items.length){
+      kids += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">'
+        + '<span style="font-size:11px;font-weight:600;color:'+(th.resolved?'#54c98a':'#9aa3b8')+'">'+(th.resolved?'\u2713 Resolved':th.items.length+(th.items.length>1?' comments':' comment'))+'</span>'
+        + '<div style="flex:1"></div>'
+        + '<button data-act="resolve" data-key="'+attr(tk)+'" style="font-family:inherit;font-size:11px;font-weight:600;padding:3px 10px;border-radius:6px;border:1px solid #2a3142;background:#12151d;color:'+(th.resolved?'#717a8c':'#54c98a')+';cursor:pointer">'+(th.resolved?'Reopen':'Resolve')+'</button>'
+      + '</div>';
+      th.items.forEach(function(c){
+        kids += '<div style="display:flex;gap:10px;margin-bottom:12px;opacity:'+(th.resolved?'.55':'1')+'">'
+          + '<span style="flex:0 0 26px;width:26px;height:26px;border-radius:50%;background:'+c.bg+';color:#0c0e13;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;font-family:\'JetBrains Mono\',monospace">'+esc(c.initials)+'</span>'
+          + '<div style="flex:1"><div style="display:flex;align-items:center;gap:8px;margin-bottom:3px"><span style="font-size:12.5px;font-weight:600;color:#dfe4ee">'+esc(c.author)+'</span><span style="font-size:11px;color:#565e70">'+esc(c.time)+'</span></div><div style="font-size:12.5px;line-height:1.55;color:#c2c8d4">'+esc(c.text)+'</div></div>'
+        + '</div>';
+      });
+    }
+    if(composing){
+      kids += '<div style="display:flex;gap:10px">'
+        + '<span style="flex:0 0 26px;width:26px;height:26px;border-radius:50%;background:#e0b06a;color:#0c0e13;font-size:10.5px;font-weight:700;display:flex;align-items:center;justify-content:center;font-family:\'JetBrains Mono\',monospace">Yo</span>'
+        + '<div style="flex:1"><textarea data-draft placeholder="Leave a note on this section\u2026" style="width:100%;min-height:64px;resize:vertical;background:#0c0e13;border:1px solid #2a3142;border-radius:8px;padding:9px 11px;color:#dfe4ee;font-family:inherit;font-size:12.5px;line-height:1.5;outline:none">'+esc(state.draft||'')+'</textarea>'
+          + '<div style="display:flex;gap:8px;margin-top:9px"><button data-act="submit" style="font-family:inherit;font-size:12px;font-weight:600;padding:6px 14px;border-radius:7px;border:none;background:#7c8cff;color:#0c0e13;cursor:pointer">Comment</button><button data-act="cancel" style="font-family:inherit;font-size:12px;font-weight:500;padding:6px 13px;border-radius:7px;border:1px solid #2a3142;background:transparent;color:#9aa3b8;cursor:pointer">Cancel</button></div>'
+        + '</div>'
+      + '</div>';
+    }
+    return '<div style="margin:14px 0 2px;padding:13px 16px;background:#10131c;border-left:2px solid #7c8cff;border-radius:0 8px 8px 0;animation:rise .18s ease">'+kids+'</div>';
+  }
+
+  /* ---- block renderers ---- */
+  function rText(b){ return (b.paras||[]).map(function(p){ return '<p style="margin:0 0 11px;font-size:13.5px;line-height:1.66;color:#9aa3b8;text-wrap:pretty">'+esc(p)+'</p>'; }).join(''); }
+
+  function rList(b){ return '<div style="display:flex;flex-direction:column;gap:9px">'+(b.items||[]).map(function(it){
+    return '<div style="display:flex;gap:11px;align-items:baseline"><span style="flex:0 0 auto;width:5px;height:5px;border-radius:50%;background:#7c8cff;transform:translateY(-2px)"></span><span style="font-size:13px;line-height:1.6;color:#9aa3b8;text-wrap:pretty">'+esc(it)+'</span></div>'; }).join('')+'</div>'; }
+
+  function rOrdered(b){ return '<div style="display:flex;flex-direction:column;gap:9px">'+(b.items||[]).map(function(it,i){
+    return '<div style="display:flex;gap:12px;align-items:baseline"><span style="flex:0 0 auto;font-family:\'JetBrains Mono\',monospace;font-size:12px;font-weight:600;color:#7c8cff;min-width:18px">'+(i+1)+'.</span><span style="font-size:13px;line-height:1.6;color:#9aa3b8;text-wrap:pretty">'+esc(it)+'</span></div>'; }).join('')+'</div>'; }
+
+  function rMetrics(b){ var m=b.metrics||[]; return '<div style="display:grid;grid-template-columns:repeat('+Math.min(m.length,4)+',1fr);gap:11px">'+m.map(function(x){
+    return '<div style="background:#0f131c;border:1px solid #1c2231;border-radius:11px;padding:15px"><div style="font-size:23px;font-weight:700;color:#aab4ff;letter-spacing:-.5px;font-family:\'JetBrains Mono\',monospace">'+esc(x.value)+'</div><div style="font-size:11px;line-height:1.4;color:#717a8c;margin-top:5px">'+esc(x.label)+'</div></div>'; }).join('')+'</div>'; }
+
+  function rTable(b){
+    var grid=b.grid||('repeat('+b.cols.length+',1fr)');
+    var head='<div style="display:grid;grid-template-columns:'+grid+';background:#11151f">'+b.cols.map(function(c){
+      return '<div style="padding:9px 13px;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#6b7488">'+esc(c)+'</div>'; }).join('')+'</div>';
+    var body=b.rows.map(function(r,ri){ return '<div style="display:grid;grid-template-columns:'+grid+';border-top:1px solid #181d29;background:'+(ri%2?'#0d1016':'transparent')+'">'+r.map(function(cell,ci){
+      var st='padding:10px 13px;font-size:12px;line-height:1.5;color:#9aa3b8;min-width:0;word-break:break-word';
+      if(b.strongCol===ci)st='padding:10px 13px;font-size:12px;line-height:1.5;font-weight:600;color:#dde2ec;word-break:break-word';
+      return '<div style="'+st+'">'+esc(cell)+'</div>'; }).join('')+'</div>'; }).join('');
+    return '<div style="border:1px solid #1c2231;border-radius:11px;overflow:hidden">'+head+body+'</div>';
+  }
+
+  function rCallout(b){
+    var T={info:{bg:'rgba(124,140,255,.07)',bd:'rgba(124,140,255,.28)',c:'#aab4ff'},good:{bg:'rgba(84,201,138,.07)',bd:'rgba(84,201,138,.3)',c:'#54c98a'},bad:{bg:'rgba(220,90,82,.07)',bd:'rgba(220,90,82,.3)',c:'#e5736b'},warn:{bg:'rgba(224,176,106,.07)',bd:'rgba(224,176,106,.32)',c:'#e0b06a'},neutral:{bg:'#0f131c',bd:'#1c2231',c:'#9aa3b8'}};
+    return '<div style="display:flex;flex-direction:column;gap:10px">'+(b.callouts||[]).map(function(c){ var t=T[c.tone]||T.info;
+      return '<div style="background:'+t.bg+';border:1px solid '+t.bd+';border-radius:11px;padding:13px 16px"><div style="font-size:12.5px;font-weight:700;color:'+t.c+'">'+esc(c.title)+'</div><p style="margin:6px 0 0;font-size:12.5px;line-height:1.6;color:#9aa3b8;text-wrap:pretty">'+esc(c.body)+'</p></div>'; }).join('')+'</div>';
+  }
+
+  function rQuote(b){
+    return '<blockquote style="margin:0;padding:4px 0 4px 20px;border-left:3px solid #2a3142"><div style="font-family:\'Newsreader\',Georgia,serif;font-size:19px;line-height:1.5;color:#dfe4ee;font-style:italic;text-wrap:pretty">\u201C'+esc(b.text)+'\u201D</div>'+(b.cite?'<div style="margin-top:10px;font-size:12px;color:#717a8c">\u2014 '+esc(b.cite)+'</div>':'')+'</blockquote>';
+  }
+
+  function rCode(b){
+    return (b.caption?'<div style="font-size:11px;color:#717a8c;margin-bottom:7px;font-family:\'JetBrains Mono\',monospace">'+esc(b.caption)+'</div>':'')
+      + '<pre style="margin:0;background:#0f131c;border:1px solid #1c2231;border-radius:10px;padding:14px 16px;overflow:auto;font-family:\'JetBrains Mono\',monospace;font-size:12.5px;line-height:1.6;color:#c9cfdc;white-space:pre">'+esc(b.code)+'</pre>';
+  }
+
+  function rSteps(b){
+    var S={done:{c:'#54c98a',b:'rgba(84,201,138,.12)',l:'Done'},active:{c:'#e0b06a',b:'rgba(224,176,106,.12)',l:'Now'},todo:{c:'#717a8c',b:'rgba(113,122,140,.12)',l:'Next'}};
+    return '<div style="display:flex;flex-direction:column;gap:8px">'+(b.items||[]).map(function(st,i){ var s=S[st.status||'todo']||S.todo;
+      return '<div style="display:flex;gap:14px;padding:13px 14px;border-radius:11px;background:#0f131c;border:1px solid #1c2231">'
+        + '<span style="flex:0 0 22px;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin-top:1px;font-size:11px;font-weight:700;border:'+(st.status==='done'?'none':'2px solid '+s.c)+';background:'+(st.status==='done'?'#54c98a':'transparent')+';color:#0c0e13">'+(st.status==='done'?'\u2713':(i+1))+'</span>'
+        + '<div style="flex:1;min-width:0"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span style="font-size:13.5px;font-weight:600;color:#e7ebf2">'+esc(st.title)+'</span><span style="font-size:10.5px;font-weight:600;padding:2px 9px;border-radius:20px;color:'+s.c+';background:'+s.b+'">'+s.l+'</span></div>'+(st.detail?'<p style="margin:6px 0 0;font-size:12.5px;line-height:1.55;color:#8b93a7;text-wrap:pretty">'+esc(st.detail)+'</p>':'')+'</div>'
+      + '</div>'; }).join('')+'</div>';
+  }
+
+  function renderBlock(b){
+    switch(b.kind){
+      case 'text': return rText(b);
+      case 'list': return rList(b);
+      case 'ordered': return rOrdered(b);
+      case 'metrics': return rMetrics(b);
+      case 'table': return rTable(b);
+      case 'callout': return rCallout(b);
+      case 'quote': return rQuote(b);
+      case 'code': return rCode(b);
+      case 'steps': return rSteps(b);
+      default: return '';
+    }
+  }
+
+  function sidebar(){
+    var items=(DOC.blocks||[]).map(function(b){ var cc=sectionComments(b.id);
+      return '<div class="navrow" data-act="goto" data-id="'+attr(b.id)+'" style="display:flex;align-items:center;gap:10px;padding:8px 9px;border-radius:8px;cursor:pointer;margin-bottom:1px">'
+        + '<span style="flex:0 0 4px;width:4px;height:4px;border-radius:50%;background:#7c8cff;opacity:.55"></span>'
+        + '<span style="flex:1;min-width:0;font-size:12.5px;color:#aab2c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(b.heading)+'</span>'
+        + (cc>0?'<span style="flex:0 0 auto;font-family:\'JetBrains Mono\',monospace;font-size:10.5px;color:#7c8cff">\u25CF '+cc+'</span>':'')
+      + '</div>'; }).join('');
+    return '<aside style="flex:0 0 286px;border-right:1px solid #1c2130;background:#0e1018;display:flex;flex-direction:column;min-height:0"><div style="flex:1;overflow-y:auto;padding:8px"><div style="display:flex;align-items:center;gap:7px;padding:9px 8px 8px;font-size:10.5px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:#565e70">Sections <span style="font-family:\'JetBrains Mono\',monospace;color:#717a8c">'+(DOC.blocks||[]).length+'</span></div>'+items+'</div></aside>';
+  }
+
+  function header(){
+    var notes=totalComments();
+    return '<header style="flex:0 0 auto;display:flex;align-items:center;gap:14px;padding:15px 22px;border-bottom:1px solid #1c2130;background:linear-gradient(180deg,#11141d,#0e1018)">'
+      + '<div style="flex:0 0 32px;width:32px;height:32px;border-radius:9px;background:rgba(124,140,255,.13);color:#7c8cff;display:flex;align-items:center;justify-content:center;font-size:15px">\u270E</div>'
+      + '<div style="min-width:0"><h1 style="margin:0;font-size:17px;font-weight:600;letter-spacing:-.2px;color:#eef1f6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(DOC.title)+'</h1><div style="font-size:11.5px;color:#565e70;margin-top:2px;letter-spacing:.2px">Local review \u00b7 '+notes+' note'+(notes===1?'':'s')+'</div></div>'
+      + '<div style="flex:1"></div>'
+      + '<button class="exportbtn" data-act="export" style="display:flex;align-items:center;gap:8px;height:34px;padding:0 16px;border-radius:8px;border:1px solid rgba(124,140,255,.4);background:rgba(124,140,255,.12);color:#aab4ff;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer"><span style="font-size:13px">\u2193</span> Export comments</button>'
+    + '</header>';
+  }
+
+  function docBody(){
+    var head='<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:11px"><h2 style="margin:0;font-size:25px;font-weight:700;letter-spacing:-.4px;color:#eef1f6;text-wrap:pretty">'+esc(DOC.title)+'</h2>'
+      + (DOC.statusLabel?'<span style="font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:#e0b06a;background:rgba(224,176,106,.13);padding:3px 10px;border-radius:6px">'+esc(DOC.statusLabel)+'</span>':'')
+      + '</div>'
+      + (DOC.subtitle?'<p style="margin:0 0 32px;font-size:14.5px;line-height:1.6;color:#aab2c2;text-wrap:pretty">'+esc(DOC.subtitle)+'</p>':'<div style="height:14px"></div>');
+    var sections=(DOC.blocks||[]).map(function(b){
+      return '<div id="sec-'+attr(b.id)+'" style="margin-bottom:32px;scroll-margin-top:20px">'
+        + '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><div style="width:3px;height:16px;border-radius:3px;background:#7c8cff"></div><h3 style="margin:0;font-size:13px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#cdd4e0">'+esc(b.heading)+'</h3><div style="flex:1;height:1px;background:#1a1f29"></div><button class="addbtn" data-act="add" data-key="sec:'+attr(b.id)+'" title="Comment on this section" style="width:20px;height:20px;border-radius:6px;border:1px solid #2a3142;background:#12151d;color:#7c8cff;font-size:14px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0">+</button></div>'
+        + renderBlock(b)
+        + buildThread('sec:'+b.id)
+      + '</div>'; }).join('');
+    return '<div id="docscroll" style="height:100%;overflow:auto"><div style="max-width:880px;margin:0 auto;padding:36px 52px 140px">'+head+sections+'</div></div>';
+  }
+
+  function toastEl(){ if(!state.toast) return ''; return '<div style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1b2030;border:1px solid #2a3142;color:#dfe4ee;padding:11px 18px;border-radius:9px;font-size:12.5px;font-weight:500;box-shadow:0 10px 34px rgba(0,0,0,.45);animation:rise .2s ease;z-index:50">'+esc(state.toast)+'</div>'; }
+
+  function render(){
+    var sc=document.getElementById('docscroll'); var keepTop=sc?sc.scrollTop:0;
+    app.innerHTML = header()+'<div style="flex:1;display:flex;min-height:0">'+sidebar()+'<main style="flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;background:#0c0e13">'+docBody()+'</main></div>'+toastEl();
+    var nsc=document.getElementById('docscroll'); if(nsc) nsc.scrollTop=keepTop;
+    var ta=app.querySelector('textarea[data-draft]'); if(ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }
+
+  function showToast(msg){ clearTimeout(state._tt); state.toast=msg; render(); state._tt=setTimeout(function(){ state.toast=null; render(); }, 2600); }
+
+  function gotoSection(id){
+    var sc=document.getElementById('docscroll'); var el=document.getElementById('sec-'+id);
+    if(sc&&el){ sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - 16; }
+  }
+
+  function submit(){
+    var tk=state.composeKey, text=(state.draft||'').trim(); if(!tk||!text){ return; }
+    var th=state.threads[tk]||{resolved:false,items:[]};
+    th.items=th.items.concat([{initials:'Yo',bg:'#7c8cff',time:'now',author:'You',text:text}]);
+    state.threads[tk]=th; state.composeKey=null; state.draft=''; persist(); render();
+  }
+
+  function exportComments(){
+    var th=state.threads, out=['# Review notes \u2014 '+DOC.title,''], total=0;
+    (DOC.blocks||[]).forEach(function(b){ var t=th['sec:'+b.id];
+      if(t&&t.items.length){ out.push('## '+b.heading+(t.resolved?' _(resolved)_':'')); t.items.forEach(function(c){ out.push('- '+c.author+': '+c.text); total++; }); out.push(''); }
+    });
+    var md=total?out.join('\n'):'# Review notes\n\n_No comments yet._';
+    try{ navigator.clipboard.writeText(md); }catch(e){}
+    showToast(total?('Copied '+total+' note'+(total>1?'s':'')+' as Markdown \u2014 paste into your AI agent'):'No comments to export yet');
+  }
+
+  app.addEventListener('click', function(e){
+    var el=e.target.closest('[data-act]'); if(!el) return;
+    var act=el.getAttribute('data-act');
+    if(act==='goto'){ gotoSection(el.getAttribute('data-id')); }
+    else if(act==='add'){ state.composeKey=el.getAttribute('data-key'); state.draft=''; render(); gotoSection(el.getAttribute('data-key').slice(4)); }
+    else if(act==='submit'){ submit(); }
+    else if(act==='cancel'){ state.composeKey=null; state.draft=''; render(); }
+    else if(act==='resolve'){ var tk=el.getAttribute('data-key'); var t=state.threads[tk]; if(t){ t.resolved=!t.resolved; persist(); render(); } }
+    else if(act==='export'){ exportComments(); }
+  });
+  app.addEventListener('input', function(e){ if(e.target.matches('textarea[data-draft]')) state.draft=e.target.value; });
+
+  render();
+})();
+</script>
+
+
+</body></html>

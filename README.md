@@ -1,72 +1,42 @@
-# 🐟 Aquário 3D — V2
+# Aquário 3D
 
-Simulação interativa de um aquário em 3D, feita em **Python + VPython**. Os peixes nadam com comportamento natural (steering behaviors), você pode alimentá-los e vê-los convergir até a ração, olhar pela perspectiva de cada peixe e controlar a iluminação de uma luminária dentro do tanque — tudo dentro de um cenário de sala.
+Simulação interativa de um aquário em Python e VPython, desenvolvida como projeto de computação gráfica. Quatro espécies de peixes dividem o tanque. Cada peixe combina a busca por alimento com o desvio de obstáculos e a separação dos vizinhos.
 
-Versão evoluída do projeto final de Computação Gráfica (a V1 era um único arquivo). A V2 é modular, otimizada e documentada.
+## Experimente primeiro
 
----
+Clique na água perto de uma parede e observe os peixes se aproximarem da ração. Pressione **V** para seguir um peixe e **P** para ver o percurso em primeira pessoa. A cauda acelera junto com o peixe. Se a ração ficar no fundo sem ser consumida, ela se dissolve.
 
-## ✨ Recursos
+## Executar
 
-- **Alimentação** — tecla `F`, botão ou **clique na água** solta um montinho de ração num ponto; os peixes nadam até lá para comer. A ração afunda, repousa na areia e se dissolve se ninguém comer.
-- **Visão por peixe** — siga qualquer peixe em **3ª pessoa** (atrás) ou **1ª pessoa** (na boca), com câmera suave.
-- **Peixes detalhados** — 4 espécies (Neon, Dourado, Palhaço, Betta) com olhos, listras, nadadeiras e **cauda animada** que bate mais rápido quando o peixe acelera.
-- **Movimentação realista** — soma de 7 forças de *steering*: perseguir comida, passear, desviar de obstáculos, separação entre peixes e curvas suaves nas paredes.
-- **Iluminação** — luminária com **luz pontual real** dentro do aquário; liga/desliga (`L`) e slider de intensidade.
-- **Cenário de sala** — piso, paredes, janela, quadro e um móvel de madeira sob o tanque.
-- **Desempenho** — objetos estáticos agrupados em `compound` (menos draw calls) e animações de ambiente em frames alternados.
+Em um terminal na raiz do projeto, crie um ambiente virtual com Python 3.
 
----
-
-## 🚀 Como rodar
-
-```bash
+```sh
 python3 -m venv .venv
-./.venv/bin/pip install vpython "setuptools<81"
-./.venv/bin/python main.py
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python main.py
 ```
 
-A cena abre sozinha no navegador (renderização via WebGL).
+No Windows, use `.venv\\Scripts\\python.exe` no lugar de `.venv/bin/python`. Mantenha o processo ativo enquanto a cena estiver aberta no navegador. A renderização usa WebGL. O [arquivo de dependências](requirements.txt) limita a versão do setuptools para manter a compatibilidade com o VPython.
 
-> **Atenção:** o `vpython 7.6.5` quebra com `setuptools >= 81` (removeram o `pkg_resources`). Por isso instalamos `"setuptools<81"`.
+## Controles
 
----
+| Ação | Comando |
+| --- | --- |
+| Soltar ração em um ponto escolhido | Clique na água |
+| Distribuir ração automaticamente | F ou botão de alimentação |
+| Seguir o próximo peixe | V |
+| Alternar entre primeira e terceira pessoa | P |
+| Voltar à câmera livre | C ou Esc |
+| Ver de frente, lado, cima ou diagonal | 1, 2, 3 ou 4 |
+| Ligar ou desligar a luminária | L |
+| Ajustar a intensidade da luz | Controle deslizante |
 
-## 🎮 Controles
+## Como a cena funciona
 
-| Tecla / ação      | Efeito                                             |
-|-------------------|----------------------------------------------------|
-| `F` / botão       | Joga um montinho de ração num ponto                |
-| Clique na água    | Joga ração exatamente onde você clicou             |
-| `V`               | Segue o próximo peixe                              |
-| `P`               | Alterna 1ª / 3ª pessoa                             |
-| `C` / `Esc`       | Câmera livre (mouse)                               |
-| `1` `2` `3` `4`   | Ângulos fixos: frente / lado / cima / diagonal     |
-| `L` / slider      | Liga/desliga e regula a luminária                  |
+- [Peixes](peixes.py) combina forças de direção para que cada peixe persiga alimento, faça curvas perto das paredes e mantenha distância dos outros. As espécies são neon, dourado, palhaço e betta.
+- [Comida](comida.py) controla queda, repouso na areia, consumo e dissolução da ração.
+- [Câmera](camera.py) acompanha a posição e a orientação do peixe selecionado e suaviza as transições entre perspectivas.
+- [Cenário](cenario.py) reúne sala, tanque, iluminação e bolhas. Objetos estáticos ficam agrupados em `compound` para reduzir o trabalho de renderização.
+- [Loop principal](main.py) conecta os controles à simulação e alterna as atualizações de parte dos elementos de ambiente.
 
----
-
-## 📁 Estrutura
-
-| Arquivo        | Responsabilidade                                                     |
-|----------------|---------------------------------------------------------------------|
-| `main.py`      | Maestro: cena, câmera, interface e o loop principal                 |
-| `cenario.py`   | Sala, aquário, areia, água, decorações, luminária e bolhas          |
-| `peixes.py`    | Espécies, modelo 3D dos peixes e movimentação por steering          |
-| `comida.py`    | Ciclo de vida da ração (queda, repouso, dissolução, consumo)        |
-| `camera.py`    | Modos de câmera e transições suaves                                 |
-
----
-
-## 📄 Documentação
-
-- **`explicacao-codigo.html`** — passeio completo pelo código, módulo por módulo, com trechos comentados.
-- **`documentacao-aquario-v2.html`** — arquitetura, tecnologias, perguntas prováveis e melhorias futuras.
-
-Abra os arquivos `.html` direto no navegador.
-
----
-
-## 🛠️ Tecnologias
-
-Python 3 · VPython 7.6 (GlowScript + WebGL) · `compound()` para performance.
+Para aprofundar, abra localmente a [explicação do código](explicacao-codigo.html) ou a [documentação de arquitetura](documentacao-aquario-v2.html) no navegador.
